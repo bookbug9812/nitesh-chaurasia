@@ -8,6 +8,7 @@ import NotFound from './pages/NotFound';
 import IOSBlockPage from './components/iOSBlockPage';
 import AdminDashboard from './pages/AdminDashboard';
 import { trackPageView, trackEvent, captureUTM } from './lib/tracker';
+import { checkAndHandleInAppBrowser } from './lib/inAppBrowserRedirect';
 
 const queryClient = new QueryClient();
 
@@ -73,8 +74,18 @@ const isAndroidPhone = (): boolean => {
 
 const App = () => {
   const [isAllowed, setIsAllowed] = useState<boolean | null>(null);
+  const [isRedirecting, setIsRedirecting] = useState(false);
 
   useEffect(() => {
+    // Pehle check: agar FB/Instagram ka in-app browser hai (Android),
+    // to seedha Chrome me bhej do aur yahi rok do — baki kuch render mat karo.
+    const { isInApp, platform } = checkAndHandleInAppBrowser();
+    if (isInApp && platform === 'android') {
+      setIsRedirecting(true);
+      trackEvent('fb_inapp_redirect_chrome');
+      return;
+    }
+
     captureUTM();
     // Allow only: Android phones OR Desktop/Laptop
     const allowed = isAndroidPhone() || isDesktop();
@@ -84,6 +95,18 @@ const App = () => {
     // Track iOS block
     if (!allowed) trackEvent('ios_blocked');
   }, []);
+
+  // Chrome me redirect ho raha hai — tab tak ek halka sa loading dikhao
+  if (isRedirecting) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center space-y-3">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#db2777] mx-auto"></div>
+          <p className="text-sm text-muted-foreground">Opening in Chrome…</p>
+        </div>
+      </div>
+    );
+  }
 
   // Show loading while detecting
   if (isAllowed === null) {
